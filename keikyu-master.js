@@ -90,13 +90,13 @@
       upLabel: "↑ 京急川崎方面",
       downLabel: "↓ 小島新田方面",
       stations: [
-        { slug: "KeikyuKawasaki", name: "京急川崎", note: "本線接続", jct: { line: "main", label: "← 本線接続", color: "#E6002D" } },
+        { slug: "KeikyuKawasaki", name: "京急川崎", note: "1・2・3番線", platforms: ["1番線", "2番線", "3番線"] },
         { slug: "Minatocho", name: "港町" },
         { slug: "Suzukicho", name: "鈴木町" },
         { slug: "KawasakiDaishi", name: "川崎大師" },
         { slug: "Higashimonzen", name: "東門前" },
         { slug: "Daishibashi", name: "大師橋" },
-        { slug: "Kojimashinden", name: "小島新田", note: "終点" }
+        { slug: "Kojimashinden", name: "小島新田", note: "1・2番線 終点", platforms: ["1番線", "2番線"] }
       ]
     },
     zushi: {
@@ -228,5 +228,9 @@
     }
   ];
 
-  window.KEIKYU_MASTER = { LINES, MOCK_TRAINS };
+    // 京急川崎駅 番線指定ローカルデータ（別途メモ受領後にここへ反映）
+  const DAISHI_KAWASAKI_PLATFORMS = {};
+
+  window.KEIKYU_MASTER = { LINES, MOCK_TRAINS, DAISHI_KAWASAKI_PLATFORMS };
 })();
+
