@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>京急電鉄 リアルタイム在線位置（2026年度限定版）</title>
+<style>
+:root{
+  --bg:#131314;--hd:rgba(24,25,27,.95);--sf:#1E1F20;--cd:#28292C;--cd-kk:#2B1E23;
+  --bd:#3C4043;--bds:#5F6368;--tx:#E8EAED;--txs:#9AA0A6;--txm:#80868B;
+  --kk:#E6002D;--kkb:#FF5A79;--kkd:#B80024;--glow:rgba(230,0,45,.32);
+  --red:#F87171;--rbg:rgba(220,38,38,.2);--rbd:rgba(248,113,113,.5);
+  --cyan:#67E8F9;--yel:#FDE047;--ybg:rgba(234,179,8,.16);--ybd:rgba(250,204,21,.5);
+  --c-main:#E6002D;--c-airport:#0EA5E9;--c-daishi:#22C55E;--c-zushi:#F59E0B;--c-kurihama:#A855F7;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",Meiryo,sans-serif;line-height:1.4;-webkit-font-smoothing:antialiased;color-scheme:dark}
+.app-header{position:sticky;top:0;z-index:50;background:var(--hd);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--bd);padding-top:env(safe-area-inset-top)}
+.header-top{display:flex;align-items:center;justify-content:space-between;padding:7px 8px;gap:4px}
+.title-group{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.line-symbol{width:24px;height:24px;border-radius:50%;border:3px solid var(--kk);background:var(--sf);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px;color:#fff;flex-shrink:0}
+.title-texts{min-width:0;overflow:hidden}
+.app-title{margin:0;font-size:13px;font-weight:700;display:flex;align-items:center;flex-wrap:wrap;gap:4px;white-space:nowrap}
+.rev-tag{font-size:8.5px;font-weight:700;color:#FCA5A5;background:rgba(230,0,45,.18);border:1px solid rgba(230,0,45,.4);padding:0 5px;border-radius:4px;white-space:nowrap}
+.train-count-pill{font-size:9.5px;font-weight:700;background:rgba(230,0,45,.22);color:var(--kkb);border:1px solid rgba(230,0,45,.5);padding:1px 6px;border-radius:999px;flex-shrink:0}
+.last-updated{font-size:9.5px;color:var(--txs);margin-top:1px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.header-controls{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.layout-btn{appearance:none;border:1px solid var(--bds);background:var(--cd);color:var(--tx);font-size:10px;font-weight:700;padding:5px 7px;min-height:32px;border-radius:8px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.unit-open-btn{border-color:#4ADE80;color:#86EFAC;background:rgba(34,197,94,.12)}
+.search-open-btn{border-color:#38BDF8;color:#7DD3FC;background:rgba(56,189,248,.12)}
+.auto-toggle{display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;user-select:none}
+.toggle-label-text{font-size:8px;font-weight:600;color:var(--txs);font-variant-numeric:tabular-nums}
+.toggle-switch{position:relative;width:32px;height:18px;background:#3C4043;border-radius:999px;transition:background-color .2s}
+.toggle-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:var(--tx);border-radius:50%;transition:transform .2s}
+.auto-toggle input{position:absolute;opacity:0;width:0;height:0}
+.auto-toggle input:checked+.toggle-switch{background:var(--kk)}
+.auto-toggle input:checked+.toggle-switch::after{transform:translateX(14px);background:#fff}
+.refresh-btn{appearance:none;border:none;background:var(--kk);color:#fff;font-size:11px;font-weight:700;padding:6px 8px;min-height:32px;border-radius:8px;display:inline-flex;align-items:center;gap:3px;cursor:pointer;box-shadow:0 2px 8px var(--glow);touch-action:manipulation}
+.refresh-btn:active{transform:scale(.96);background:var(--kkd)}
+.refresh-btn:disabled{opacity:.65}
+.refresh-icon{width:12px;height:12px}
+.is-loading .refresh-icon{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 路線切替タブバー */
+.line-tabs-bar{display:flex;align-items:center;gap:5px;padding:6px 8px;background:var(--sf);border-top:1px solid var(--bd);overflow-x:auto;scrollbar-width:none}
+.line-tabs-bar::-webkit-scrollbar{display:none}
+.line-tab{appearance:none;border:1px solid var(--bd);background:var(--cd);color:var(--txs);font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;transition:all .15s;flex-shrink:0}
+.line-tab .dot{width:7px;height:7px;border-radius:50%}
+.line-tab.active{background:var(--kk);border-color:var(--kk);color:#fff;box-shadow:0 2px 8px var(--glow)}
+.line-tab[data-line="airport"].active{background:var(--c-airport);border-color:var(--c-airport);box-shadow:0 2px 8px rgba(14,165,233,.35)}
+.line-tab[data-line="daishi"].active{background:#16A34A;border-color:#16A34A;box-shadow:0 2px 8px rgba(22,163,74,.35)}
+.line-tab[data-line="zushi"].active{background:#D97706;border-color:#D97706;box-shadow:0 2px 8px rgba(217,119,6,.35)}
+.line-tab[data-line="kurihama"].active{background:#9333EA;border-color:#9333EA;box-shadow:0 2px 8px rgba(147,51,234,.35)}
+.tab-cnt{font-size:9.5px;background:rgba(0,0,0,.28);padding:0 5px;border-radius:999px}
+
+.direction-bar{display:grid;grid-template-columns:1fr 84px 1fr;align-items:center;background:#18191B;border-top:1px solid var(--bd);padding:4px 4px;font-size:10.5px;font-weight:700;text-align:center}
+.dir-up{color:#8AB4F8}.dir-center{color:var(--kkb);font-size:10px}.dir-down{color:var(--kkb)}
+
+.status-banner{margin:8px 8px 0;padding:8px 12px;border-radius:10px;font-size:12px;display:none;align-items:center;justify-content:space-between;gap:10px}
+.status-banner.info{display:flex;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);color:#BAE6FD}
+.status-banner.error{display:flex;background:rgba(220,38,38,.16);border:1px solid var(--rbd);color:#FCA5A5}
+.retry-link{background:#EF4444;color:#fff;border:none;border-radius:6px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+
+.main-container{max-width:1100px;margin:0 auto;padding:8px 6px 28px}
+.single-view-wrap{max-width:640px;margin:0 auto}
+
+/* 初期画面：全線 路線図風レイアウト */
+.schematic-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:0 2px 8px;padding:6px 10px;background:var(--sf);border:1px solid var(--bd);border-radius:10px;font-size:11px;color:var(--txs)}
+.schematic-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:860px){
+  .schematic-grid{grid-template-columns:1.35fr 1fr;align-items:start}
+}
+.schematic-branches{display:flex;flex-direction:column;gap:10px}
+.line-card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.line-card-header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--bd);background:rgba(255,255,255,.02)}
+.line-card-title{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800}
+.line-pill{width:10px;height:10px;border-radius:50%}
+.line-card-sub{font-size:10.5px;color:var(--txs)}
+.line-card-jump{appearance:none;border:1px solid var(--bds);background:var(--cd);color:var(--tx);font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;cursor:pointer}
+
+/* 路線図ノード行 */
+.sch-list{padding:6px 8px;display:flex;flex-direction:column}
+.sch-row{display:grid;grid-template-columns:1fr 94px 1fr;align-items:center;min-height:36px;position:relative}
+.sch-seg{display:grid;grid-template-columns:1fr 94px 1fr;align-items:center;min-height:12px}
+.sch-seg.has-tr{min-height:34px;padding:2px 0}
+.sch-side{display:flex;flex-direction:column;gap:3px;padding:2px 4px;min-width:0}
+.sch-side.up{align-items:flex-end}
+.sch-side.down{align-items:flex-start}
+.sch-axis{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%}
+.sch-axis::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:5px;transform:translateX(-50%);background:var(--line-color,var(--kk));z-index:1}
+.sch-row.is-first .sch-axis::before{top:50%}
+.sch-row.is-last .sch-axis::before{bottom:50%}
+.sch-st-box{position:relative;z-index:2;background:var(--cd);border:2px solid var(--line-color,var(--kk));border-radius:8px;padding:3px 5px;width:88px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.sch-st-box.is-jct{background:#261C21;border-width:2.5px}
+.sch-st-name{font-size:11px;font-weight:800;color:var(--tx);white-space:nowrap;display:block}
+.sch-st-name.long{font-size:9.5px;letter-spacing:-.04em}
+.sch-jct-tag{display:inline-block;margin-top:1px;font-size:8px;font-weight:800;padding:0 4px;border-radius:3px;color:#fff;background:var(--jct-color,#555)}
+.sch-seg-dot{position:relative;z-index:2;width:8px;height:8px;border-radius:50%;background:var(--bg);border:2px solid var(--line-color,var(--kk));opacity:0}
+.sch-seg.has-tr .sch-seg-dot{opacity:1}
+
+/* 単一路線詳細ビュー（既存構造） */
+.route-cap{display:flex;justify-content:center;padding:5px 0}
+.route-cap-badge{font-size:11px;font-weight:700;color:var(--txs);background:var(--sf);border:1px solid var(--bd);padding:3px 12px;border-radius:999px}
+.station-row,.segment-row{display:grid;grid-template-columns:1fr 86px 1fr;align-items:stretch;position:relative}
+.station-row{min-height:48px}
+.segment-row{min-height:18px}.segment-row.has-trains{min-height:54px;padding:3px 0}
+.track-col{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:3px 4px;min-width:0}
+.track-col.left{align-items:flex-end}.track-col.right{align-items:flex-start}
+.center-col{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.center-col::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:6px;transform:translateX(-50%);background:var(--line-color,var(--kk));z-index:1}
+.station-row.first-station .center-col::before{top:50%}
+.station-row.last-station .center-col::before{bottom:50%}
+.station-node{position:relative;z-index:2;background:var(--sf);border:2px solid var(--line-color,var(--kk));border-radius:10px;padding:5px 4px;width:82px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.st-name{font-size:11.5px;font-weight:700;color:var(--tx);text-align:center;white-space:nowrap}
+.st-name.is-long{font-size:10px;letter-spacing:-.04em}
+.st-note{font-size:8px;font-weight:700;color:var(--kkb);margin-top:2px;line-height:1.1;text-align:center}
+.segment-dot{position:relative;z-index:2;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2.5px solid var(--line-color,var(--kk));opacity:0}
+.segment-row.has-trains .segment-dot{opacity:1}
+
+/* 列車バッジ（共通） */
+.train-badge{appearance:none;text-align:left;font-family:inherit;width:100%;max-width:210px;background:var(--cd);border:1.5px solid var(--bds);border-radius:9px;padding:4px 6px;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:pointer;display:flex;flex-direction:column;gap:2px;position:relative}
+.train-badge:active{transform:scale(.97)}
+.train-badge.is-stopped{border-style:solid}.train-badge.is-running{border-style:dashed}
+.train-badge.is-keikyu{background:var(--cd-kk);border-width:2px;border-color:var(--kk);box-shadow:0 0 8px var(--glow)}
+.badge-row-top{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.train-type-chip{font-size:9.5px;font-weight:800;color:#fff;padding:1px 5px;border-radius:4px;white-space:nowrap;line-height:1.2}
+.train-num-badge{font-size:10px;font-weight:900;color:#000;background:#E8EAED;border:1px solid #000;padding:0 4px;border-radius:4px;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.unit-badge{font-size:10px;font-weight:900;color:#000;background:#86EFAC;border:1px solid #166534;padding:0 4px;border-radius:4px;line-height:1.25;white-space:nowrap}
+.type-local{background:#4B5563}.type-express{background:#2563EB}.type-limited{background:#DC2626}.type-rapid{background:#16A34A}.type-airport{background:#EA580C}.type-wing{background:#7C3AED}.type-unknown{background:#5F6368}
+.badge-row-mid{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;font-weight:700;color:var(--tx)}
+.dest-wrap{display:flex;align-items:center;gap:2px;min-width:0}
+.dir-arrow.up{color:#8AB4F8}.dir-arrow.down{color:var(--kkb)}
+.dest-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge-row-bottom{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:9px;color:var(--txs)}
+.state-label.running{color:var(--kkb);font-weight:700}
+.delay-tag{font-size:9.5px;font-weight:800;color:var(--red);background:var(--rbg);border:1px solid var(--rbd);padding:0 4px;border-radius:4px}
+
+.legend-box{margin:16px 4px 8px;padding:10px 12px;background:var(--sf);border:1px solid var(--bd);border-radius:12px;font-size:11px;color:var(--txs);display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center}
+.legend-item{display:flex;align-items:center;gap:5px}
+.legend-sample-stop{width:15px;height:11px;border:1.5px solid var(--txs);border-radius:3px;background:var(--cd)}
+.legend-sample-run{width:15px;height:11px;border:1.5px dashed var(--txs);border-radius:3px;background:var(--cd)}
+.legend-sample-kk{width:15px;height:11px;border:2px solid var(--kk);border-radius:3px;background:var(--cd-kk)}
+.app-footer{max-width:1100px;margin:0 auto;padding:8px 16px calc(24px + env(safe-area-inset-bottom));font-size:10.5px;color:var(--txm);line-height:1.5;text-align:center}
+
+/* モーダル共通 */
+.modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.72);backdrop-filter:blur(3px);display:none;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.modal-backdrop.open{display:flex}
+@media(min-width:520px){.modal-backdrop{align-items:center}}
+.modal-sheet{width:100%;max-width:480px;max-height:88dvh;display:flex;flex-direction:column;background:var(--sf);border:1px solid var(--bd);border-radius:18px;box-shadow:0 12px 32px rgba(0,0,0,.65);overflow:hidden}
+.modal-header{background:var(--kk);color:#fff;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.modal-title{margin:0;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.modal-close{appearance:none;border:none;background:rgba(0,0,0,.25);color:#fff;width:30px;height:30px;border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.modal-body{padding:14px 16px 18px;overflow-y:auto}
+.detail-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+.detail-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--bd);font-size:13px}
+.detail-item:last-child{border-bottom:none;padding-bottom:0}
+.detail-label{color:var(--txs);font-weight:600;flex-shrink:0}
+.detail-value{color:var(--tx);font-weight:700;text-align:right}
+.detail-value.delay-highlight{color:var(--red)}
+.unit-edit-box{margin-top:12px;padding:11px;background:var(--cd);border:1px solid var(--bd);border-radius:12px}
+.unit-edit-title{font-size:12px;font-weight:700;color:#86EFAC;margin:0 0 8px}
+.unit-form-row{display:flex;gap:6px;align-items:center}
+.unit-input{background:var(--bg);color:var(--tx);border:1px solid var(--bds);border-radius:8px;padding:7px 10px;font-size:13.5px;font-weight:700;width:100%;min-width:0}
+.unit-save-btn{appearance:none;border:none;background:#16A34A;color:#fff;font-size:12.5px;font-weight:700;padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.unit-del-btn{appearance:none;border:1px solid var(--rbd);background:var(--rbg);color:var(--red);font-size:12px;font-weight:700;padding:8px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.unit-list{display:flex;flex-direction:column;gap:6px}
+.unit-row-item{display:flex;align-items:center;gap:6px;background:var(--cd);border:1px solid var(--bd);padding:6px 8px;border-radius:10px}
+.unit-op-tag{font-size:11.5px;font-weight:800;color:#fff;background:var(--kk);padding:2px 7px;border-radius:5px;min-width:44px;text-align:center}
+.search-card{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.search-card.is-rt{border-color:var(--kk);background:var(--cd-kk)}
+.search-station{font-size:15px;font-weight:800;color:var(--tx)}
+.search-sub{font-size:11.5px;color:var(--txs)}
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-top">
+    <div class="title-group">
+      <div class="line-symbol">KK</div>
+      <div class="title-texts">
+        <h1 class="app-title"><span>京急電鉄</span><span class="rev-tag">2026年度限定</span><span class="train-count-pill" id="trainCountPill">--本</span></h1>
+        <div class="last-updated" id="lastUpdated">準備中...</div>
+      </div>
+    </div>
+    <div class="header-controls">
+      <button type="button" class="layout-btn search-open-btn" id="searchOpenBtn">検索</button>
+      <button type="button" class="layout-btn unit-open-btn" id="unitOpenBtn">編成</button>
+      <button type="button" class="layout-btn" id="modeToggleBtn">モック中</button>
+      <label class="auto-toggle"><input type="checkbox" id="autoRefreshToggle" checked><span class="toggle-switch"></span><span class="toggle-label-text" id="countdownText">自動 45s</span></label>
+      <button type="button" class="refresh-btn" id="manualRefreshBtn">
+        <svg class="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+        <span>更新</span>
+      </button>
+    </div>
+  </div>
+  <!-- 上部路線タブ -->
+  <nav class="line-tabs-bar" id="lineTabsBar" aria-label="路線選択">
+    <button type="button" class="line-tab active" data-line="all"><span class="dot" style="background:#fff"></span>全線（路線図）<span class="tab-cnt" id="cnt-all">0</span></button>
+    <button type="button" class="line-tab" data-line="main"><span class="dot" style="background:var(--c-main)"></span>本線<span class="tab-cnt" id="cnt-main">0</span></button>
+    <button type="button" class="line-tab" data-line="airport"><span class="dot" style="background:var(--c-airport)"></span>空港線<span class="tab-cnt" id="cnt-airport">0</span></button>
+    <button type="button" class="line-tab" data-line="daishi"><span class="dot" style="background:var(--c-daishi)"></span>大師線<span class="tab-cnt" id="cnt-daishi">0</span></button>
+    <button type="button" class="line-tab" data-line="zushi"><span class="dot" style="background:var(--c-zushi)"></span>逗子線<span class="tab-cnt" id="cnt-zushi">0</span></button>
+    <button type="button" class="line-tab" data-line="kurihama"><span class="dot" style="background:var(--c-kurihama)"></span>久里浜線<span class="tab-cnt" id="cnt-kurihama">0</span></button>
+  </nav>
+  <div class="direction-bar">
+    <div class="dir-up" id="dirUpLabel">↑ 上り（品川・泉岳寺方面）</div>
+    <div class="dir-center" id="dirCenterLabel">全線路線図</div>
+    <div class="dir-down" id="dirDownLabel">↓ 下り（浦賀・羽田・三崎口方面）</div>
+  </div>
+</header>
+
+<div id="statusBanner" class="status-banner info" role="status">
+  <span id="statusBannerMsg">ODPT京急データ取得前はダミー（モック）データで表示しています。</span>
+  <button type="button" class="retry-link" id="retryBtn">再取得</button>
+</div>
+
+<main class="main-container">
+  <div id="appRoot"></div>
+  <div class="legend-box">
+    <div class="legend-item"><span class="legend-sample-stop"></span><span>停車（実線）</span></div>
+    <div class="legend-item"><span class="legend-sample-run"></span><span>走行（点線）</span></div>
+    <div class="legend-item"><span class="legend-sample-kk"></span><span>京急車（赤枠）</span></div>
+    <div class="legend-item"><span class="unit-badge" style="font-size:9px">1001</span><span>編成番号（端末保存）</span></div>
+  </div>
+</main>
+
+<footer class="app-footer">
+  <p style="margin:0 0 4px">出典：公共交通オープンデータセンター（ODPT）提供データ（京浜急行電鉄 / 2026年度限定公開）</p>
+  <p style="margin:0">※2027年度以降はデータ提供終了の可能性があります。編成メモは端末内のみに保存されます。</p>
+</footer>
+
+<!-- 列車詳細モーダル -->
+<div id="trainModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div class="modal-header"><h2 class="modal-title" id="modalTitle">列車詳細</h2><button type="button" class="modal-close" id="modalCloseBtn">×</button></div>
+    <div class="modal-body">
+      <ul class="detail-list" id="modalDetailList"></ul>
+      <div id="modalUnitEditor"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 編成番号メモモーダル -->
+<div id="unitModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div class="modal-header" style="background:#15803D"><h2 class="modal-title">編成番号メモ設定（端末保存）</h2><button type="button" class="modal-close" id="unitCloseBtn">×</button></div>
+    <div class="modal-body">
+      <div class="unit-edit-box" style="margin-top:0">
+        <div class="unit-edit-title">運行番号・列車番号と編成を紐づけ</div>
+        <div class="unit-form-row">
+          <input type="text" id="unitAddOp" class="unit-input" placeholder="運行/列番 (例:15A, 51H)" style="max-width:155px" autocomplete="off">
+          <input type="text" id="unitAddCar" class="unit-input" placeholder="編成 (例:1001)" autocomplete="off">
+          <button type="button" id="unitAddBtn" class="unit-save-btn">登録</button>
+        </div>
+      </div>
+      <div style="font-size:12px;font-weight:700;margin:12px 0 6px;display:flex;justify-content:space-between">
+        <span>登録済み一覧</span><span id="unitCountLabel" style="color:var(--txs)">0件</span>
+      </div>
+      <div id="unitListContainer" class="unit-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 在線位置検索モーダル -->
+<div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div class="modal-header" style="background:#0284C7"><h2 class="modal-title">全線 在線位置・編成検索</h2><button type="button" class="modal-close" id="searchCloseBtn">×</button></div>
+    <div class="modal-body">
+      <div class="unit-form-row" style="margin-bottom:8px">
+        <input type="text" id="searchInp" class="unit-input" placeholder="編成 (例:1001) / 列車番号 (例:1104A) / 行先" autocomplete="off">
+        <button type="button" id="searchClearBtn" class="layout-btn" style="min-height:36px">クリア</button>
+      </div>
+      <div id="searchInfoText" style="font-size:11px;color:var(--txs);margin-bottom:8px"></div>
+      <div id="searchResults" class="unit-list"></div>
+    </div>
+  </div>
+</div>
+
+<script src="./keikyu-master.js?v=2026a"></script>
+<script src="./app.js?v=2026a"></script>
+</body>
+</html>
