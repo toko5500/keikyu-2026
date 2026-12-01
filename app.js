@@ -1,6 +1,6 @@
 (function(){
   "use strict";
-  const { LINES, MOCK_TRAINS } = window.KEIKYU_MASTER;
+  const { LINES, MOCK_TRAINS, DAISHI_KAWASAKI_PLATFORMS = {} } = window.KEIKYU_MASTER;
 
   // =========================================================================
   // ODPT API 設定エリア（2026年度限定データ申請許可後にここへ設定を反映）
@@ -134,6 +134,56 @@
     return "down";
   }
 
+  // 列車時刻（HH:MM または現在時刻）から時（0-23）を取得
+  function hourOfTrain(t) {
+    const raw = t["odpt:departureTime"] || t["odpt:arrivalTime"] || "";
+    const m = String(raw).match(/^(\d{1,2}):(\d{2})/);
+    if (m) return parseInt(m[1], 10) % 24;
+    if (t["dc:date"]) {
+      const d = new Date(t["dc:date"]);
+      if (!isNaN(d.getTime())) return d.getHours();
+    }
+    return new Date().getHours();
+  }
+
+  // 小島新田駅の発車番線（平日・土休日とも14時・15時台のみ2番線、それ以外は1番線）
+  function kojishindenPlatform(t) {
+    const h = hourOfTrain(t);
+    return (h === 14 || h === 15) ? 2 : 1;
+  }
+
+  // 大師線：二駅手前（東門前駅）から小島新田駅の到着予定番線を返す
+  function kojishindenPlan(t, dir, isRunning, line) {
+    if (!line || line.id !== "daishi" || dir !== "down") return null;
+    const idxMap = new Map(line.stations.map((s, i) => [s.slug, i]));
+    const higashiIdx = idxMap.get("Higashimonzen");
+    const fSlug = tail(t["odpt:fromStation"]);
+    const tSlug = t["odpt:toStation"] ? tail(t["odpt:toStation"]) : "";
+    const fi = idxMap.get(fSlug);
+    const ti = tSlug ? idxMap.get(tSlug) : undefined;
+
+    // 東門前駅以降、または東門前駅〜小島新田駅間の走行・停車列車を対象
+    const atOrAfterHigashi =
+      (fi !== undefined && fi >= higashiIdx) ||
+      (ti !== undefined && ti >= higashiIdx);
+    if (!atOrAfterHigashi) return null;
+
+    return kojishindenPlatform(t);
+  }
+
+  // 大師線：京急川崎駅の番線判定（ローカル指定データ優先、未指定時は1番線）
+  function daishiKawasakiTrack(t) {
+    const num = String(t["odpt:trainNumber"] || "").trim();
+    const key = opKeyOf(num);
+    const spec = DAISHI_KAWASAKI_PLATFORMS[num] || DAISHI_KAWASAKI_PLATFORMS[key];
+    if (spec === 1 || spec === 2 || spec === 3) return spec;
+    if (typeof spec === "string") {
+      const n = parseInt(spec.replace(/\D/g, ""), 10);
+      if (n >= 1 && n <= 3) return n;
+    }
+    return 1;
+  }
+
   // 列車バッジ生成
   function createTrainBadge(t, dir, isRunning, line) {
     const tp = trType(t["odpt:trainType"]);
@@ -142,6 +192,7 @@
     const dm = dlyMin(t["odpt:delay"]);
     const kk = isKeikyuCar(t);
     const unit = findUnit(num);
+    const planTrk = kojishindenPlan(t, dir, isRunning, line);
 
     const b = document.createElement("button");
     b.type = "button";
@@ -157,6 +208,7 @@
       `</div>` +
       `<div class="badge-row-bottom">` +
         `<span class="state-label ${isRunning ? "running" : ""}">${isRunning ? "走行中" : "停車中"}</span>` +
+        (planTrk ? `<span class="plan-chip">小島${planTrk}番線予定</span>` : "") +
         (dm > 0 ? `<span class="delay-tag">+${dm}分</span>` : "") +
       `</div>`;
     b.addEventListener("click", () => openTrainModal(t, dir, isRunning, line));
@@ -270,7 +322,61 @@
     return card;
   }
 
-  // 単一路線詳細ビュー（タブ選択時）
+  // 単一路線詳細ビュー（タブ選択時・番線枠対応）
+  function renderStationSide(colEl, trains, dir, line, st) {
+    if (line.id === "daishi" && st.slug === "KeikyuKawasaki" && dir === "up") {
+      const grouped = { 1: [], 2: [], 3: [] };
+      trains.forEach(t => {
+        grouped[daishiKawasakiTrack(t)].push(t);
+      });
+      [1, 2, 3].forEach(trk => {
+        const g = document.createElement("div");
+        g.className = "platform-group";
+        const lbl = document.createElement("div");
+        lbl.className = "platform-slot-label";
+        lbl.textContent = `${trk}番線`;
+        g.appendChild(lbl);
+        if (grouped[trk].length) {
+          grouped[trk].forEach(t => g.appendChild(createTrainBadge(t, dir, false, line)));
+        } else {
+          const emp = document.createElement("div");
+          emp.className = "empty-bay-slot";
+          emp.textContent = "空き";
+          g.appendChild(emp);
+        }
+        colEl.appendChild(g);
+      });
+      return;
+    }
+
+    if (line.id === "daishi" && st.slug === "Kojimashinden" && dir === "down") {
+      const grouped = { 1: [], 2: [] };
+      trains.forEach(t => {
+        grouped[kojishindenPlatform(t)].push(t);
+      });
+      [1, 2].forEach(trk => {
+        const g = document.createElement("div");
+        g.className = "platform-group";
+        const lbl = document.createElement("div");
+        lbl.className = "platform-slot-label";
+        lbl.textContent = `${trk}番線`;
+        g.appendChild(lbl);
+        if (grouped[trk].length) {
+          grouped[trk].forEach(t => g.appendChild(createTrainBadge(t, dir, false, line)));
+        } else {
+          const emp = document.createElement("div");
+          emp.className = "empty-bay-slot";
+          emp.textContent = "空き";
+          g.appendChild(emp);
+        }
+        colEl.appendChild(g);
+      });
+      return;
+    }
+
+    trains.forEach(t => colEl.appendChild(createTrainBadge(t, dir, false, line)));
+  }
+
   function renderSingleLine(line, lineTrains) {
     const { stSlots, segSlots } = bucketLineTrains(line, lineTrains);
     const wrap = document.createElement("div");
@@ -288,7 +394,7 @@
 
       const lc = document.createElement("div");
       lc.className = "track-col left";
-      stSlots[i].up.forEach(t => lc.appendChild(createTrainBadge(t, "up", false, line)));
+      renderStationSide(lc, stSlots[i].up, "up", line, st);
 
       const cc = document.createElement("div");
       cc.className = "center-col";
@@ -300,7 +406,7 @@
 
       const rc = document.createElement("div");
       rc.className = "track-col right";
-      stSlots[i].down.forEach(t => rc.appendChild(createTrainBadge(t, "down", false, line)));
+      renderStationSide(rc, stSlots[i].down, "down", line, st);
 
       sr.append(lc, cc, rc);
       wrap.appendChild(sr);
@@ -406,6 +512,7 @@
     const dm = dlyMin(t["odpt:delay"]);
     const opKey = opKeyOf(num);
     const curUnit = findUnit(num);
+    const planTrk = kojishindenPlan(t, dir, isRunning, line);
 
     modTit.innerHTML = `<span class="train-type-chip ${esc(tp.c)}" style="font-size:12px;padding:2px 8px">${esc(tp.l)}</span><span>${esc(dst)}行</span>`;
     const rows = [
@@ -416,6 +523,9 @@
       ["車両所属", esc(ownerLabel(t))],
       ["遅延状況", dm > 0 ? `<span class="delay-highlight">+${dm}分遅れ</span>` : "定時（遅れなし）"]
     ];
+    if (planTrk) {
+      rows.splice(3, 0, ["小島新田 着予定", `${planTrk}番線予定`]);
+    }
     modList.innerHTML = rows.map(([k, v]) => `<li class="detail-item"><span class="detail-label">${esc(k)}</span><span class="detail-value">${v}</span></li>`).join("");
 
     modUnitEd.innerHTML =
