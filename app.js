@@ -6,9 +6,9 @@
   // ODPT API 設定エリア（2026年度限定データ申請許可後にここへ設定を反映）
   // =========================================================================
   const ODPT_CONFIG = {
-    useMock: false, // ← モックから本番取得へ切り替え
-    endpoint: "https://api-challenge2026.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:Keikyu",
-    consumerKey: "yvk31yn5n6ypcqb053tiu35vof1up7devf1erxpe1f9qbpfakadpane35rw9eo3a"
+    useMock: false, // 実データ取得開始時は false に切り替え
+    endpoint: "https://api.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:Keikyu",
+    consumerKey: "ここに届いたアクセストークンを貼り付け" // 発行されたアクセストークンをセット
   };
 
   const SEC = 45;
