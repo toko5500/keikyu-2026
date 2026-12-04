@@ -8,7 +8,8 @@
   const ODPT_CONFIG = {
     useMock: false,
     endpoint: "https://api-challenge.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:Keikyu",
-    consumerKey: "yvk31yn5n6ypcqb053tiu35vof1up7devf1erxpe1f9qbpfakadpane35rw9eo3a"
+    timetableEndpoint: "https://api-challenge.odpt.org/api/v4/odpt:TrainTimetable?odpt:operator=odpt.Operator:Keikyu",
+    consumerKey: "yvk31yn5n6ypcqb053tiu35vof1up7devf1erxpe1f9qbpfakadpane35rw9eo3a" // 発行されたアクセストークンをセット
   };
 
   const SEC = 45;
@@ -31,7 +32,7 @@
     RAILWAY_TO_LINE[line.odptId] = line.id;
     line.stations.forEach(st => { ST_NAMES[st.slug] = st.name; });
   });
-    Object.assign(ST_NAMES, {
+  Object.assign(ST_NAMES, {
     Sengakuji: "泉岳寺",
     Horinouchi: "堀ノ内",
     KeikyuKurihama: "京急久里浜",
@@ -93,6 +94,8 @@
 
   let activeLine = "all"; // 初期画面は全線路線図
   let allTrains = [];
+  let destByTrainNum = new Map();
+  let ttFetched = false;
   let autoOn = true, leftSec = SEC, fetching = false;
 
   // 編成メモ保存（端末ローカル）
@@ -107,17 +110,21 @@
   const tail = id => typeof id === "string" ? (id.split(/[.:]/).pop() || id) : "";
   const trType = id => TYPES[tail(id)] ? { l: TYPES[tail(id)][0], c: TYPES[tail(id)][1] } : { l: tail(id) || "種別不明", c: "type-unknown" };
   const trSt = id => ST_NAMES[tail(id)] || tail(id) || "不明";
-  const fmtDest = f => {
-    if (!f) return "行先不明";
-    const arr = (Array.isArray(f) ? f : [f])
-      .map(v => {
-        if (v && typeof v === "object") {
-          return trSt(v["@id"] || v["odpt:station"] || v["dc:title"] || "");
-        }
-        return trSt(v);
-      })
-      .filter(Boolean);
-    return arr.length ? arr.join("・") : "行先不明";
+  const fmtDest = (f, trainNum = "") => {
+    if (f) {
+      const arr = (Array.isArray(f) ? f : [f])
+        .map(v => {
+          if (v && typeof v === "object") {
+            return trSt(v["@id"] || v["odpt:station"] || v["dc:title"] || "");
+          }
+          return trSt(v);
+        })
+        .filter(Boolean);
+      if (arr.length) return arr.join("・");
+    }
+    const num = String(trainNum || "").trim();
+    if (num && destByTrainNum.has(num)) return destByTrainNum.get(num);
+    return "行先未取得";
   };
   const dlyMin = s => (typeof s === "number" && s >= 60) ? Math.floor(s / 60) : 0;
   const fmtTime = d => [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, "0")).join(":");
@@ -218,7 +225,7 @@
   function createTrainBadge(t, dir, isRunning, line) {
     const tp = trType(t["odpt:trainType"]);
     const num = t["odpt:trainNumber"] || "---";
-    const dst = fmtDest(t["odpt:destinationStation"]);
+    const dst = fmtDest(t["odpt:destinationStation"], num);
     const dm = dlyMin(t["odpt:delay"]);
     const kk = isKeikyuCar(t);
     const unit = findUnit(num);
@@ -536,7 +543,7 @@
   function openTrainModal(t, dir, isRunning, line) {
     const tp = trType(t["odpt:trainType"]);
     const num = t["odpt:trainNumber"] || "不明";
-    const dst = fmtDest(t["odpt:destinationStation"]);
+    const dst = fmtDest(t["odpt:destinationStation"], num);
     const fn = trSt(t["odpt:fromStation"]);
     const tn = t["odpt:toStation"] ? trSt(t["odpt:toStation"]) : null;
     const dm = dlyMin(t["odpt:delay"]);
@@ -633,7 +640,7 @@
       if (!q) return true;
       const num = String(t["odpt:trainNumber"] || "").toUpperCase();
       const unit = findUnit(num).toUpperCase();
-      const dst = fmtDest(t["odpt:destinationStation"]).toUpperCase();
+      const dst = fmtDest(t["odpt:destinationStation"], num).toUpperCase();
       return num.includes(q) || unit.includes(q) || dst.includes(q);
     });
     searchInfoText.textContent = q ? `「${q}」の検索結果：${matched.length}件` : `全線在線中：${matched.length}本`;
@@ -650,7 +657,7 @@
               `<span class="train-type-chip ${esc(trType(t["odpt:trainType"]).c)}">${esc(trType(t["odpt:trainType"]).l)}</span>` +
             `</div>` +
             `<div class="search-station">${esc(tn ? `${fn} → ${tn} 走行中` : `${fn}駅 停車中`)}</div>` +
-            `<div class="search-sub">${esc(fmtDest(t["odpt:destinationStation"]))}行</div>` +
+            `<div class="search-sub">${esc(fmtDest(t["odpt:destinationStation"], num))}行</div>` +
           `</div>`;
         }).join("")
       : `<div style="font-size:12px;color:var(--txs);text-align:center;padding:8px">該当する列車が見つかりません</div>`;
@@ -660,6 +667,26 @@
   searchCloseBtn.addEventListener("click", () => searchModalEl.classList.remove("open"));
   searchInp.addEventListener("input", renderSearchModal);
   searchClearBtn.addEventListener("click", () => { searchInp.value = ""; renderSearchModal(); });
+
+  async function fetchTrainTimetableDest() {
+    if (!ODPT_CONFIG.timetableEndpoint || !ODPT_CONFIG.consumerKey) return;
+    const sep = ODPT_CONFIG.timetableEndpoint.includes("?") ? "&" : "?";
+    const ttUrl = `${ODPT_CONFIG.timetableEndpoint}${sep}acl:consumerKey=${encodeURIComponent(ODPT_CONFIG.consumerKey)}`;
+    const res = await fetch(ttUrl, { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) return;
+    const list = await res.json();
+    if (!Array.isArray(list)) return;
+    destByTrainNum.clear();
+    list.forEach(item => {
+      const tNum = item["odpt:trainNumber"];
+      const destArr = item["odpt:destinationStation"];
+      if (!tNum || !destArr) return;
+      const names = (Array.isArray(destArr) ? destArr : [destArr]).map(trSt).filter(Boolean);
+      if (names.length) destByTrainNum.set(String(tNum), names.join("・"));
+    });
+    ttFetched = true;
+    render();
+  }
 
   // データ取得（モック / ODPT API切替対応）
   async function loadData() {
@@ -675,12 +702,16 @@
         banMsg.textContent = "ODPT京急データ取得前はダミー（モック）データで表示しています。";
         modeBtn.textContent = "モック中";
       } else {
-        const url = `${ODPT_CONFIG.endpoint}&acl:consumerKey=${encodeURIComponent(ODPT_CONFIG.consumerKey)}`;
+        const sep = ODPT_CONFIG.endpoint.includes("?") ? "&" : "?";
+        const url = `${ODPT_CONFIG.endpoint}${sep}acl:consumerKey=${encodeURIComponent(ODPT_CONFIG.consumerKey)}`;
         const res = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
         if (!Array.isArray(data)) throw new Error("Invalid JSON");
         allTrains = data;
+        if (!ttFetched && ODPT_CONFIG.timetableEndpoint && ODPT_CONFIG.consumerKey) {
+          fetchTrainTimetableDest().catch(() => {});
+        }
         banEl.className = "status-banner";
         modeBtn.textContent = "ODPT本番";
       }
@@ -688,8 +719,9 @@
       updEl.textContent = `最終更新 ${fmtTime(new Date())}`;
       if (searchModalEl.classList.contains("open")) renderSearchModal();
     } catch (err) {
+      console.error("[Keikyu ODPT fetch error]", err);
       banEl.className = "status-banner error";
-      banMsg.textContent = "京急データの取得に失敗しました（2027年度以降のデータ終了・通信エラー等）。";
+      banMsg.textContent = `京急データの取得に失敗しました（${err && err.message ? err.message : "2027年度以降のデータ終了・通信エラー等"}）。`;
       updEl.textContent = "取得エラー";
     } finally {
       fetching = false;
