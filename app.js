@@ -8,6 +8,7 @@
   const ODPT_CONFIG = {
     useMock: false,
     endpoint: "https://api-challenge.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:Keikyu",
+    // 時刻表APIが異なるURLやカレンダー指定が必要な場合はここを調整
     timetableEndpoint: "https://api-challenge.odpt.org/api/v4/odpt:TrainTimetable?odpt:operator=odpt.Operator:Keikyu",
     consumerKey: "yvk31yn5n6ypcqb053tiu35vof1up7devf1erxpe1f9qbpfakadpane35rw9eo3a" // 発行されたアクセストークンをセット
   };
@@ -95,7 +96,7 @@
   let activeLine = "all"; // 初期画面は全線路線図
   let allTrains = [];
   let destByTrainNum = new Map();
-  let ttFetched = false;
+  let ttStatusText = "";
   let autoOn = true, leftSec = SEC, fetching = false;
 
   // 編成メモ保存（端末ローカル）
@@ -670,22 +671,32 @@
 
   async function fetchTrainTimetableDest() {
     if (!ODPT_CONFIG.timetableEndpoint || !ODPT_CONFIG.consumerKey) return;
-    const sep = ODPT_CONFIG.timetableEndpoint.includes("?") ? "&" : "?";
-    const ttUrl = `${ODPT_CONFIG.timetableEndpoint}${sep}acl:consumerKey=${encodeURIComponent(ODPT_CONFIG.consumerKey)}`;
-    const res = await fetch(ttUrl, { headers: { Accept: "application/json" }, cache: "no-store" });
-    if (!res.ok) return;
-    const list = await res.json();
-    if (!Array.isArray(list)) return;
-    destByTrainNum.clear();
-    list.forEach(item => {
-      const tNum = item["odpt:trainNumber"];
-      const destArr = item["odpt:destinationStation"];
-      if (!tNum || !destArr) return;
-      const names = (Array.isArray(destArr) ? destArr : [destArr]).map(trSt).filter(Boolean);
-      if (names.length) destByTrainNum.set(String(tNum), names.join("・"));
-    });
-    ttFetched = true;
-    render();
+    try {
+      const sep = ODPT_CONFIG.timetableEndpoint.includes("?") ? "&" : "?";
+      const ttUrl = `${ODPT_CONFIG.timetableEndpoint}${sep}acl:consumerKey=${encodeURIComponent(ODPT_CONFIG.consumerKey)}`;
+      const res = await fetch(ttUrl, { headers: { Accept: "application/json" }, cache: "no-store" });
+      if (!res.ok) {
+        ttStatusText = `時刻表API HTTP ${res.status}`;
+        return;
+      }
+      const list = await res.json();
+      if (!Array.isArray(list)) {
+        ttStatusText = "時刻表API 形式不正";
+        return;
+      }
+      destByTrainNum.clear();
+      list.forEach(item => {
+        const tNum = item["odpt:trainNumber"];
+        const destArr = item["odpt:destinationStation"];
+        if (!tNum || !destArr) return;
+        const names = (Array.isArray(destArr) ? destArr : [destArr]).map(trSt).filter(Boolean);
+        if (names.length) destByTrainNum.set(String(tNum), names.join("・"));
+      });
+      ttStatusText = destByTrainNum.size ? "" : "時刻表に行先なし";
+      render();
+    } catch (e) {
+      ttStatusText = "時刻表API 未取得";
+    }
   }
 
   // データ取得（モック / ODPT API切替対応）
@@ -709,10 +720,14 @@
         const data = await res.json();
         if (!Array.isArray(data)) throw new Error("Invalid JSON");
         allTrains = data;
-        if (!ttFetched && ODPT_CONFIG.timetableEndpoint && ODPT_CONFIG.consumerKey) {
-          fetchTrainTimetableDest().catch(() => {});
+        await fetchTrainTimetableDest();
+        if (ttStatusText) {
+          banEl.className = "status-banner info";
+          banMsg.textContent = `在線データは取得済み（${ttStatusText}のため行先は未取得表示です）。`;
+        } else {
+          banEl.className = "status-banner";
+          banMsg.textContent = "";
         }
-        banEl.className = "status-banner";
         modeBtn.textContent = "ODPT本番";
       }
       render();
