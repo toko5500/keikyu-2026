@@ -31,13 +31,36 @@
     RAILWAY_TO_LINE[line.odptId] = line.id;
     line.stations.forEach(st => { ST_NAMES[st.slug] = st.name; });
   });
-  Object.assign(ST_NAMES, {
+    Object.assign(ST_NAMES, {
+    Sengakuji: "泉岳寺",
+    Horinouchi: "堀ノ内",
+    KeikyuKurihama: "京急久里浜",
+    Miurakaigan: "三浦海岸",
+    Kamiooka: "上大岡",
+    KanagawaShimmachi: "神奈川新町",
+    Kojimashinden: "小島新田",
+    KawasakiDaishi: "川崎大師",
     Aoto: "青砥",
     KeiseiTakasago: "京成高砂",
     Oshiage: "押上",
     NishiMagome: "西馬込",
+    KeiseiUeno: "京成上野",
+    KeiseiFunabashi: "京成船橋",
+    KeiseiTsudanuma: "京成津田沼",
+    KeiseiSakura: "京成佐倉",
+    Sogosando: "宗吾参道",
+    KeiseiNarita: "京成成田",
+    NaritaAirportTerminal1: "成田空港",
+    NaritaAirportTerminal2and3: "空港第2ビル",
+    AirportTerminal2: "空港第2ビル",
+    HigashiNarita: "東成田",
+    ShibayamaChiyoda: "芝山千代田",
+    InzaiMakinohara: "印西牧の原",
     InbaNihonIdai: "印旛日本医大",
-    NaritaAirportTerminal1: "成田空港"
+    ChibaNewTownChuo: "千葉ニュータウン中央",
+    ShinKamagaya: "新鎌ヶ谷",
+    HigashiMatsudo: "東松戸",
+    KeiseiKanamachi: "京成金町"
   });
 
   const OWNERS = {
@@ -86,7 +109,14 @@
   const trSt = id => ST_NAMES[tail(id)] || tail(id) || "不明";
   const fmtDest = f => {
     if (!f) return "行先不明";
-    const arr = (Array.isArray(f) ? f : [f]).map(trSt).filter(Boolean);
+    const arr = (Array.isArray(f) ? f : [f])
+      .map(v => {
+        if (v && typeof v === "object") {
+          return trSt(v["@id"] || v["odpt:station"] || v["dc:title"] || "");
+        }
+        return trSt(v);
+      })
+      .filter(Boolean);
     return arr.length ? arr.join("・") : "行先不明";
   };
   const dlyMin = s => (typeof s === "number" && s >= 60) ? Math.floor(s / 60) : 0;
